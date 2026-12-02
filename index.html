@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Rust на Нервах — Оптимизация</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface2: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #ff6b35;
+      --accent2: #f7931e;
+      --success: #3fb950;
+      --danger: #f85149;
+      --border: #30363d;
+      --glow: rgba(255, 107, 53, 0.4);
+      --radius: 16px;
+      --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+      padding-bottom: 40px;
+    }
+
+    /* ===== ANIMATED BACKGROUND ===== */
+    .bg-grid {
+      position: fixed;
+      inset: 0;
+      background-image: 
+        linear-gradient(rgba(255,107,53,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,107,53,0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+      animation: gridMove 20s linear infinite;
+    }
+
+    @keyframes gridMove {
+      0% { background-position: 0 0; }
+      100% { background-position: 48px 48px; }
+    }
+
+    .particles {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .particle {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      background: var(--accent);
+      border-radius: 50%;
+      opacity: 0.3;
+      animation: float linear infinite;
+    }
+
+    @keyframes float {
+      0% { transform: translateY(100vh) scale(0); opacity: 0; }
+      10% { opacity: 0.4; }
+      90% { opacity: 0.2; }
+      100% { transform: translateY(-20vh) scale(1); opacity: 0; }
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 20px 16px;
+    }
+
+    /* ===== SCREENS ===== */
+    .screen {
+      display: none;
+      animation: fadeInUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(24px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes fadeOut {
+      to { opacity: 0; transform: scale(0.96); }
+    }
+
+    /* ===== HEADER ===== */
+    .header {
+      text-align: center;
+      margin-bottom: 24px;
+      padding-top: 8px;
+    }
+
+    .logo {
+      font-size: 48px;
+      line-height: 1;
+      margin-bottom: 10px;
+      display: inline-block;
+      animation: logoPulse 3s ease-in-out infinite;
+      filter: drop-shadow(0 0 24px var(--glow));
+    }
+
+    @keyframes logoPulse {
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 20px var(--glow)); }
+      50% { transform: scale(1.08); filter: drop-shadow(0 0 32px var(--glow)); }
+    }
+
+    .header h1 {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+      background: linear-gradient(135deg, #ff6b35, #f7931e, #ff6b35);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: shimmer 4s linear infinite;
+    }
+
+    @keyframes shimmer {
+      to { background-position: 200% center; }
+    }
+
+    .header p {
+      color: var(--text-muted);
+      font-size: 14px;
+      margin-top: 6px;
+      opacity: 0;
+      animation: fadeInUp 0.5s 0.2s forwards;
+    }
+
+    /* ===== PRODUCT CARD ===== */
+    .product-card {
+      background: linear-gradient(160deg, #1c222b 0%, #12151a 100%);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 26px 20px;
+      margin-bottom: 18px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+      opacity: 0;
+      animation: fadeInUp 0.5s 0.15s forwards;
+    }
+
+    .product-card::before {
+      content: '';
+      position: absolute;
+      top: -60%;
+      left: -40%;
+      width: 180%;
+      height: 180%;
+      background: radial-gradient(circle at 25% 20%, rgba(255,107,53,0.14) 0%, transparent 55%);
+      pointer-events: none;
+      animation: glowMove 8s ease-in-out infinite alternate;
+    }
+
+    @keyframes glowMove {
+      from { transform: translate(0, 0); }
+      to { transform: translate(8%, 6%); }
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255,107,53,0.15);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 20px;
+      margin-bottom: 16px;
+      border: 1px solid rgba(255,107,53,0.3);
+      animation: badgePulse 2.5s ease-in-out infinite;
+    }
+
+    @keyframes badgePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255,107,53,0.3); }
+      50% { box-shadow: 0 0 0 6px rgba(255,107,53,0); }
+    }
+
+    .product-title {
+      font-size: 26px;
+      font-weight: 800;
+      line-height: 1.2;
+      margin-bottom: 8px;
+    }
+
+    .product-subtitle {
+      color: var(--text-muted);
+      font-size: 14px;
+      margin-bottom: 20px;
+      line-height: 1.5;
+    }
+
+    .price-row {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .price {
+      font-size: 38px;
+      font-weight: 800;
+      color: var(--accent);
+      letter-spacing: -1.5px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .price .stars-icon {
+      font-size: 30px;
+      animation: starSpin 6s linear infinite;
+    }
+
+    @keyframes starSpin {
+      0% { transform: rotate(0deg) scale(1); }
+      10% { transform: rotate(15deg) scale(1.15); }
+      20% { transform: rotate(0deg) scale(1); }
+      100% { transform: rotate(0deg) scale(1); }
+    }
+
+    .price-old {
+      font-size: 18px;
+      color: var(--text-muted);
+      text-decoration: line-through;
+    }
+
+    /* Features */
+    .features {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+
+    .feature {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      background: rgba(255,255,255,0.03);
+      border-radius: 14px;
+      padding: 13px 14px;
+      border: 1px solid rgba(255,255,255,0.05);
+      opacity: 0;
+      transform: translateX(-12px);
+      animation: slideInFeature 0.4s forwards;
+    }
+
+    .feature:nth-child(1) { animation-delay: 0.25s; }
+    .feature:nth-child(2) { animation-delay: 0.35s; }
+    .feature:nth-child(3) { animation-delay: 0.45s; }
+    .feature:nth-child(4) { animation-delay: 0.55s; }
+
+    @keyframes slideInFeature {
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    .feature-icon {
+      font-size: 22px;
+      flex-shrink: 0;
+      width: 30px;
+      text-align: center;
+    }
+
+    .feature-text strong {
+      display: block;
+      margin-bottom: 2px;
+      font-size: 14px;
+    }
+
+    .feature-text span {
+      color: var(--text-muted);
+      font-size: 12.5px;
+    }
+
+    /* CTA Button */
+    .buy-btn {
+      width: 100%;
+      background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%);
+      color: #fff;
+      border: none;
+      border-radius: 16px;
+      padding: 18px 24px;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 8px 28px rgba(255,107,53,0.45);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+
+    .buy-btn::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent);
+      animation: btnShine 3s ease-in-out infinite;
+    }
+
+    @keyframes btnShine {
+      0%, 40% { left: -100%; }
+      70%, 100% { left: 150%; }
+    }
+
+    .buy-btn:active {
+      transform: scale(0.96);
+      box-shadow: 0 4px 16px rgba(255,107,53,0.35);
+    }
+
+    .buy-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .buy-btn .spinner {
+      width: 20px;
+      height: 20px;
+      border: 2.5px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ===== GUIDE SECTION ===== */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+      opacity: 0;
+      animation: fadeInUp 0.5s 0.4s forwards;
+    }
+
+    .section-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .guide-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .guide-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      background: var(--surface2);
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 1px solid transparent;
+      opacity: 0;
+      transform: translateY(8px);
+      animation: fadeInUp 0.35s forwards;
+    }
+
+    .guide-item:nth-child(1) { animation-delay: 0.5s; }
+    .guide-item:nth-child(2) { animation-delay: 0.55s; }
+    .guide-item:nth-child(3) { animation-delay: 0.6s; }
+    .guide-item:nth-child(4) { animation-delay: 0.65s; }
+    .guide-item:nth-child(5) { animation-delay: 0.7s; }
+    .guide-item:nth-child(6) { animation-delay: 0.75s; }
+    .guide-item:nth-child(7) { animation-delay: 0.8s; }
+    .guide-item:nth-child(8) { animation-delay: 0.85s; }
+    .guide-item:nth-child(9) { animation-delay: 0.9s; }
+    .guide-item:nth-child(10) { animation-delay: 0.95s; }
+
+    .guide-item:active {
+      background: #2a3038;
+      border-color: rgba(255,107,53,0.3);
+      transform: scale(0.98);
+    }
+
+    .guide-num {
+      width: 28px;
+      height: 28px;
+      background: rgba(255,107,53,0.15);
+      color: var(--accent);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .guide-item span {
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    /* ===== PURCHASE SCREEN ===== */
+    .purchase-screen {
+      text-align: center;
+      padding-top: 20px;
+    }
+
+    .purchase-icon {
+      font-size: 72px;
+      margin-bottom: 20px;
+      display: inline-block;
+      animation: purchaseIcon 0.7s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    @keyframes purchaseIcon {
+      0% { transform: scale(0) rotate(-20deg); opacity: 0; }
+      100% { transform: scale(1) rotate(0); opacity: 1; }
+    }
+
+    .purchase-screen h2 {
+      font-size: 24px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      opacity: 0;
+      animation: fadeInUp 0.4s 0.2s forwards;
+    }
+
+    .purchase-screen .desc {
+      color: var(--text-muted);
+      font-size: 15px;
+      margin-bottom: 28px;
+      line-height: 1.5;
+      opacity: 0;
+      animation: fadeInUp 0.4s 0.3s forwards;
+    }
+
+    .purchase-card {
+      background: linear-gradient(160deg, #1c222b 0%, #12151a 100%);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px 20px;
+      margin-bottom: 20px;
+      text-align: left;
+      opacity: 0;
+      animation: fadeInUp 0.45s 0.35s forwards;
+    }
+
+    .purchase-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .purchase-item:last-child {
+      border-bottom: none;
+    }
+
+    .purchase-item-icon {
+      width: 42px;
+      height: 42px;
+      background: rgba(255,107,53,0.12);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .purchase-item-text strong {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 2px;
+    }
+
+    .purchase-item-text span {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .total-row .label {
+      font-size: 15px;
+      color: var(--text-muted);
+    }
+
+    .total-row .value {
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pay-btn {
+      width: 100%;
+      background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%);
+      color: #fff;
+      border: none;
+      border-radius: 16px;
+      padding: 18px;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 8px 28px rgba(255,107,53,0.45);
+      margin-bottom: 12px;
+      position: relative;
+      overflow: hidden;
+      opacity: 0;
+      animation: fadeInUp 0.4s 0.5s forwards;
+    }
+
+    .pay-btn::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 50%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+      animation: btnShine 2.8s ease-in-out infinite;
+    }
+
+    .pay-btn:active {
+      transform: scale(0.97);
+    }
+
+    .pay-btn:disabled {
+      opacity: 0.6;
+      transform: none;
+    }
+
+    .back-btn {
+      width: 100%;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 14px;
+      padding: 14px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      opacity: 0;
+      animation: fadeInUp 0.4s 0.55s forwards;
+      transition: all 0.2s;
+    }
+
+    .back-btn:active {
+      background: var(--surface2);
+      color: var(--text);
+    }
+
+    /* ===== SUCCESS SCREEN ===== */
+    .success-screen {
+      text-align: center;
+      padding-top: 30px;
+    }
+
+    .success-circle {
+      width: 110px;
+      height: 110px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(63,185,80,0.2), rgba(63,185,80,0.05));
+      border: 2px solid rgba(63,185,80,0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 24px;
+      font-size: 52px;
+      animation: successPop 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+      box-shadow: 0 0 40px rgba(63,185,80,0.25);
+    }
+
+    @keyframes successPop {
+      0% { transform: scale(0); opacity: 0; }
+      60% { transform: scale(1.15); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .success-screen h2 {
+      font-size: 26px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      opacity: 0;
+      animation: fadeInUp 0.4s 0.25s forwards;
+    }
+
+    .success-screen .desc {
+      color: var(--text-muted);
+      font-size: 15px;
+      margin-bottom: 28px;
+      line-height: 1.5;
+      opacity: 0;
+      animation: fadeInUp 0.4s 0.35s forwards;
+    }
+
+    .key-box {
+      background: #0a0e13;
+      border: 1.5px dashed var(--accent);
+      border-radius: 14px;
+      padding: 18px 16px;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 16px;
+      letter-spacing: 1.5px;
+      color: var(--accent);
+      margin-bottom: 14px;
+      word-break: break-all;
+      user-select: all;
+      position: relative;
+      opacity: 0;
+      animation: fadeInUp 0.4s 0.45s forwards;
+    }
+
+    .key-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      opacity: 0;
+      animation: fadeInUp 0.4s 0.4s forwards;
+    }
+
+    .copy-btn {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 14px 20px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      margin-bottom: 12px;
+      transition: all 0.2s;
+      opacity: 0;
+      animation: fadeInUp 0.4s 0.55s forwards;
+    }
+
+    .copy-btn:active {
+      background: #2a3038;
+      transform: scale(0.98);
+    }
+
+    .copy-btn.copied {
+      background: rgba(63,185,80,0.15);
+      border-color: rgba(63,185,80,0.4);
+      color: var(--success);
+    }
+
+    .success-actions {
+      display: grid;
+      gap: 10px;
+      margin-top: 8px;
+      opacity: 0;
+      animation: fadeInUp 0.4s 0.65s forwards;
+    }
+
+    .action-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 14px;
+      padding: 15px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.2s;
+    }
+
+    .action-btn:active {
+
+      background: var(--surface2);
+      border-color: rgba(255,107,53,0.3);
+    }
+
+    /* Confetti */
+    .confetti-piece {
+      position: fixed;
+      width: 8px;
+      height: 8px;
+      top: -20px;
+      z-index: 50;
+      animation: confettiFall linear forwards;
+      border-radius: 2px;
+    }
+
+    @keyframes confettiFall {
+      0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+    }
+
+    /* Footer */
+    .footer-note {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12px;
+      margin-top: 24px;
+      line-height: 1.5;
+      padding: 0 10px;
+      opacity: 0;
+      animation: fadeInUp 0.5s 0.7s forwards;
+    }
+
+    .footer-note a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    /* Loading overlay */
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(13,17,23,0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      flex-direction: column;
+      gap: 16px;
+      backdrop-filter: blur(6px);
+    }
+
+    .loading-overlay.visible {
+      display: flex;
+      animation: fadeIn 0.25s forwards;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .loading-spinner {
+      width: 44px;
+      height: 44px;
+      border: 3px solid rgba(255,107,53,0.2);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+
+    .loading-text {
+      color: var(--text-muted);
+      font-size: 14px;
+      animation: pulseText 1.2s ease-in-out infinite;
+    }
+
+    @keyframes pulseText {
+      0%, 100% { opacity: 0.6; }
+      50% { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div class="particles" id="particles"></div>
+
+  <div class="container">
+
+    <!-- ========== SCREEN 1: MAIN ========== -->
+    <div class="screen active" id="screenMain">
+      <div class="header">
+        <div class="logo">🦀</div>
+        <h1>Rust на Нервах</h1>
+        <p>Приватная Full System Optimization + FPS Boost</p>
+      </div>
+
+      <div class="product-card">
+        <div class="badge">⚡ INSTANT ACCESS</div>
+        <div class="product-title">Полная оптимизация<br>Windows под Rust</div>
+        <div class="product-subtitle">
+          Готовый .reg файл + ключ NERVYBOOSTER + пошаговый гайд. 
+          Поднимает FPS даже на слабых ПК.
+        </div>
+
+        <div class="price-row">
+          <div class="price">50 <span class="stars-icon">⭐</span></div>
+          <div class="price-old">150 ⭐</div>
+        </div>
+
+        <div class="features">
+          <div class="feature">
+            <div class="feature-icon">🔑</div>
+            <div class="feature-text">
+              <strong>Ключ NERVYBOOSTER</strong>
+              <span>Приватный бустер системы</span>
+            </div>
+          </div>
+          <div class="feature">
+            <div class="feature-icon">📁</div>
+            <div class="feature-text">
+              <strong>Готовый .reg файл</strong>
+              <span>Оптимизация реестра в 1 клик</span>
+            </div>
+          </div>
+          <div class="feature">
+            <div class="feature-icon">📖</div>
+            <div class="feature-text">
+              <strong>Полный гайд (10 разделов)</strong>
+              <span>Электропитание, GPU, launch options</span>
+            </div>
+          </div>
+          <div class="feature">
+            <div class="feature-icon">⚡</div>
+            <div class="feature-text">
+              <strong>Мгновенная выдача</strong>
+              <span>После оплаты всё приходит сразу в чат</span>
+            </div>
+          </div>
+        </div>
+
+        <button class="buy-btn" id="buyBtn" onclick="goToPurchase()">
+          <span>Купить за 50 ⭐</span>
+        </button>
+      </div>
+
+      <div class="section">
+        <div class="section-title">📖 Что входит в гайд</div>
+        <div class="guide-list">
+          <div class="guide-item"><div class="guide-num">1</div><span>План электропитания</span></div>
+          <div class="guide-item"><div class="guide-num">2</div><span>Визуальные эффекты Windows</span></div>
+          <div class="guide-item"><div class="guide-num">3</div><span>Отключение ненужных служб</span></div>
+          <div class="guide-item"><div class="guide-num">4</div><span>Автозагрузка</span></div>
+          <div class="guide-item"><div class="guide-num">5</div><span>NVIDIA / AMD настройки</span></div>
+          <div class="guide-item"><div class="guide-num">6</div><span>Launch options для Rust</span></div>
+          <div class="guide-item"><div class="guide-num">7</div><span>Fullscreen Optimizations</span></div>
+          <div class="guide-item"><div class="guide-num">8</div><span>Очистка системы</span></div>
+          <div class="guide-item"><div class="guide-num">9</div><span>Дополнительные советы</span></div>
+          <div class="guide-item"><div class="guide-num">10</div><span>Проверка результата</span></div>
+        </div>
+      </div>
+
+      <div class="footer-note">
+        После оплаты бот сразу пришлёт ключ, .reg файл и гайд.<br>
+        Вопросы? Пиши в канал <a href="https://t.me/RustNaNervah" target="_blank">@RustNaNervah</a>
+      </div>
+    </div>
+
+    <!-- ========== SCREEN 2: PURCHASE ========== -->
+    <div class="screen" id="screenPurchase">
+      <div class="purchase-screen">
+        <div class="purchase-icon">⭐</div>
+        <h2>Подтверждение покупки</h2>
+        <p class="desc">После оплаты бот мгновенно выдаст весь пакет в чат</p>
+
+        <div class="purchase-card">
+          <div class="purchase-item">
+            <div class="purchase-item-icon">🔑</div>
+            <div class="purchase-item-text">
+              <strong>Ключ NERVYBOOSTER</strong>
+              <span>Активация приватного бустера</span>
+            </div>
+          </div>
+          <div class="purchase-item">
+            <div class="purchase-item-icon">📁</div>
+            <div class="purchase-item-text">
+              <strong>Rust_FPS_Boost.reg</strong>
+              <span>Готовый файл оптимизации реестра</span>
+            </div>
+          </div>
+          <div class="purchase-item">
+            <div class="purchase-item-icon">📖</div>
+            <div class="purchase-item-text">
+              <strong>Полный гайд (10 разделов)</strong>
+              <span>Пошаговая инструкция по оптимизации</span>
+            </div>
+          </div>
+
+          <div class="total-row">
+            <span class="label">Итого</span>
+            <span class="value">50 ⭐</span>
+          </div>
+        </div>
+
+        <button class="pay-btn" id="payBtn" onclick="startPayment()">
+          <span>Оплатить 50 ⭐</span>
+        </button>
+        <button class="back-btn" onclick="goToMain()">← Назад</button>
+      </div>
+    </div>
+
+    <!-- ========== SCREEN 3: SUCCESS ========== -->
+    <div class="screen" id="screenSuccess">
+      <div class="success-screen">
+        <div class="success-circle">✅</div>
+        <h2>Оплата прошла!</h2>
+        <p class="desc">Ключ и файлы отправлены тебе в чат с ботом.<br>Проверь сообщения от бота прямо сейчас.</p>
+
+        <div class="key-label">Твой ключ NERVYBOOSTER</div>
+        <div class="key-box" id="userKey">NERVY-XXXX-XXXX-XXXX</div>
+        <button class="copy-btn" id="copyBtn" onclick="copyKey()">📋 Скопировать ключ</button>
+
+        <div class="success-actions">
+          <button class="action-btn" onclick="openBotChat()">
+            💬 Открыть чат с ботом
+          </button>
+          <button class="action-btn" onclick="goToMain()">
+            ← Вернуться на главную
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="loading-overlay" id="loading">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">Открываем оплату...</div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      tg.setHeaderColor('#0d1117');
+      tg.setBackgroundColor('#0d1117');
+      if (tg.themeParams?.bg_color) {
+        document.documentElement.style.setProperty('--bg', tg.themeParams.bg_color);
+      }
+    }
+
+    // ← ЗАМЕНИ НА USERNAME СВОЕГО БОТА (без @)
+    const BOT_USERNAME = 'YOUR_BOT_USERNAME';
+
+    // ===== Particles =====
+    function createParticles() {
+      const container = document.getElementById('particles');
+      for (let i = 0; i < 18; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        p.style.left = Math.random() * 100 + '%';
+        p.style.animationDuration = (8 + Math.random() * 12) + 's';
+        p.style.animationDelay = (Math.random() * 10) + 's';
+        p.style.width = p.style.height = (2 + Math.random() * 4) + 'px';
+        p.style.opacity = 0.15 + Math.random() * 0.25;
+        container.appendChild(p);
+      }
+    }
+    createParticles();
+
+    // ===== Screen navigation =====
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const el = document.getElementById(id);
+      el.classList.add('active');
+      // Restart animations by reflow
+      el.style.animation = 'none';
+      el.offsetHeight;
+      el.style.animation = null;
+    }
+
+    function goToMain() {
+      showScreen('screenMain');
+      if (tg) tg.BackButton.hide();
+    }
+
+    function goToPurchase() {
+      showScreen('screenPurchase');
+      if (tg) {
+        tg.BackButton.show();
+        tg.BackButton.onClick(goToMain);
+      }
+    }
+
+    function goToSuccess(key) {
+      if (key) document.getElementById('userKey').textContent = key;
+      showScreen('screenSuccess');
+      launchConfetti();
+      if (tg) tg.BackButton.hide();
+    }
+
+    // ===== Payment =====
+    function startPayment() {
+      const btn = document.getElementById('payBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<div class="spinner"></div><span>Открываем...</span>';
+
+      document.getElementById('loading').classList.add('visible');
+
+      // Открываем бота с параметром buy — бот сразу шлёт инвойс на 50 Stars
+      if (tg) {
+        setTimeout(() => {
+          tg.openTelegramLink(`https://t.me/${BOT_USERNAME}?start=buy`);
+          document.getElementById('loading').classList.remove('visible');
+          btn.disabled = false;
+          btn.innerHTML = '<span>Оплатить 50 ⭐</span>';
+        }, 600);
+      } else {
+        // Для теста вне Telegram
+        setTimeout(() => {
+          document.getElementById('loading').classList.remove('visible');
+          goToSuccess('NERVY-TEST-KEY-DEMO');
+          btn.disabled = false;
+          btn.innerHTML = '<span>Оплатить 50 ⭐</span>';
+        }, 1200);
+      }
+    }
+
+    function openBotChat() {
+      if (tg) {
+        tg.openTelegramLink(`https://t.me/${BOT_USERNAME}`);
+      } else {
+        window.open(`https://t.me/${BOT_USERNAME}`, '_blank');
+      }
+    }
+
+    function copyKey() {
+      const key = document.getElementById('userKey').innerText;
+      const btn = document.getElementById('copyBtn');
+      navigator.clipboard.writeText(key).then(() => {
+        btn.classList.add('copied');
+        btn.textContent = '✅ Скопировано!';
+        if (tg) tg.HapticFeedback?.notificationOccurred('success');
+        setTimeout(() => {
+          btn.classList.remove('copied');
+          btn.textContent = '📋 Скопировать ключ';
+        }, 2000);
+      }).catch(() => {
+        if (tg) tg.showAlert('Не удалось скопировать');
+      });
+    }
+
+    // ===== Confetti =====
+    function launchConfetti() {
+      const colors = ['#ff6b35', '#f7931e', '#3fb950', '#58a6ff', '#d2a8ff', '#ffa657'];
+      for (let i = 0; i < 48; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece';
+        piece.style.left = Math.random() * 100 + 'vw';
+        piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+        piece.style.animationDuration = (1.8 + Math.random() * 2.2) + 's';
+        piece.style.animationDelay = (Math.random() * 0.6) + 's';
+        piece.style.width = (6 + Math.random() * 6) + 'px';
+        piece.style.height = (6 + Math.random() * 6) + 'px';
+        piece.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+        document.body.appendChild(piece);
+        setTimeout(() => piece.remove(), 4500);
+      }
+    }
+
+    // Если бот передал startapp=success / paid
+    const startParam = tg?.initDataUnsafe?.start_param;
+    if (startParam === 'paid' || startParam === 'success') {
+      goToSuccess();
+    }
+  </script>
+</body>
+</html>
